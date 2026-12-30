@@ -1,0 +1,39 @@
+name: Prova su Windows
+on:
+  push:
+    paths: ['programma/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prova:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - name: Costruisce
+        shell: bash
+        run: |
+          # pagina apposta vecchia: deve aggiornarsi da sola da GitHub
+          sed 's/<!--v:[0-9]*-->/<!--v:202001010000-->/' Spillo-Live.html > programma/Spillo-Live.html
+          cd programma && go vet . && go build -trimpath -ldflags "-H windowsgui" -o "../Spillo AI Live.exe" .
+      - name: Apre il programma e una pagina vecchia si aggiorna da sola
+        shell: pwsh
+        run: |
+          $d = "$env:USERPROFILE\Spillo AI Live"
+          $p = Start-Process -FilePath ".\Spillo AI Live.exe" -PassThru
+          Start-Sleep 40
+          $v = (Invoke-WebRequest http://127.0.0.1:47811/versione -UseBasicParsing).Content
+          "versione servita: $v"; Get-ChildItem $d | Format-Table Name, Length
+          $e = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' or Name='chrome.exe'" | Where-Object CommandLine -like '*47811*')
+          "finestre: $($e.Count)"
+          if ($p.HasExited -or $v -ne (Get-Content versione.txt).Split(' ')[0] -or $e.Count -lt 1) { throw 'non va' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\schermo.png")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: schermo, path: schermo.png, if-no-files-found: ignore}
