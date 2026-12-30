@@ -4,6 +4,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -46,3 +47,29 @@ func tieniSveglio() {
 }
 
 func provaLocale(string) bool { return false }
+
+var (
+	k32    = syscall.NewLazyDLL("kernel32.dll")
+	gruppo uintptr
+)
+
+// figlio avvia un programma senza finestra, che si chiude da solo quando si chiude Spillo AI Live
+func figlio(c *exec.Cmd) error {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+	if gruppo == 0 {
+		gruppo, _, _ = k32.NewProc("CreateJobObjectW").Call(0, 0)
+		var info [144]byte                             // JOBOBJECT_EXTENDED_LIMIT_INFORMATION su 64 bit
+		*(*uint32)(unsafe.Pointer(&info[16])) = 0x2000 // KILL_ON_JOB_CLOSE
+		k32.NewProc("SetInformationJobObject").Call(gruppo, 9, uintptr(unsafe.Pointer(&info[0])), uintptr(len(info)))
+	}
+	if e := c.Start(); e != nil {
+		return e
+	}
+	if h, e := syscall.OpenProcess(0x0101, false, uint32(c.Process.Pid)); e == nil {
+		k32.NewProc("AssignProcessToJobObject").Call(gruppo, uintptr(h))
+		syscall.CloseHandle(h)
+	}
+	return nil
+}
+
+func spegni() {}

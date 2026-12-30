@@ -25,7 +25,11 @@ func TestControlla(t *testing.T) {
 	}))
 	defer s.Close()
 	f := t.TempDir() + "/p.html"
-	c := func(ora string) (bool, error) { os.Remove(f); e := controlla(s.URL+"/", ora, f); return leggi(f) != nil, e }
+	c := func(ora string) (bool, error) {
+		os.Remove(f)
+		e := controlla(s.URL+"/", ora, f)
+		return leggi(f) != nil, e
+	}
 	if ok, e := c("202612300000"); !ok || e != nil {
 		t.Fatal("non aggiorna", e)
 	}

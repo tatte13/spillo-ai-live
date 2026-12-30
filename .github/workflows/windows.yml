@@ -8,7 +8,7 @@ permissions:
 jobs:
   prova:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -18,13 +18,15 @@ jobs:
         run: |
           # pagina apposta vecchia: deve aggiornarsi da sola da GitHub
           sed 's/<!--v:[0-9]*-->/<!--v:202001010000-->/' Spillo-Live.html > programma/Spillo-Live.html
+          # numero vecchio apposta: anche il programma deve rinnovarsi da solo
+          sed -i 's/^const costruzione = .*/const costruzione = 1/' programma/aggiorna.go
           cd programma && go vet . && go build -trimpath -ldflags "-H windowsgui" -o "../Spillo AI Live.exe" .
       - name: Apre il programma e una pagina vecchia si aggiorna da sola
         shell: pwsh
         run: |
           $d = "$env:USERPROFILE\Spillo AI Live"
           $p = Start-Process -FilePath ".\Spillo AI Live.exe" -PassThru
-          Start-Sleep 40
+          Start-Sleep 60
           $v = (Invoke-WebRequest http://127.0.0.1:47811/versione -UseBasicParsing).Content
           "versione servita: $v"; Get-ChildItem $d | Format-Table Name, Length
           $e = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe' or Name='chrome.exe'" | Where-Object CommandLine -like '*47811*')
@@ -46,3 +48,25 @@ jobs:
             [System.Drawing.Icon]::FromHandle($i).ToBitmap().Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
             "icona$k " + [Convert]::ToBase64String($m.ToArray())
           }
+      - name: Il programma si è rinnovato da solo
+        shell: pwsh
+        run: |
+          $h = (Get-FileHash 'Spillo AI Live.exe').Hash.ToLower()
+          "programma: $h"; if ($h -ne (Get-Content programma.txt).Split(' ')[1]) { throw 'non rinnovato' }
+      - name: AI e voce
+        shell: pwsh
+        run: |
+          $u = 'http://127.0.0.1:47811'; $o = @{ Origin = $u }
+          Invoke-WebRequest "$u/ai/avvia" -Method Post -Headers $o -UseBasicParsing | Out-Null
+          for ($i = 0; $i -lt 200; $i++) { Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; if ($i % 6 -eq 0) { "$($s.fase) $($s.perc) $($s.cosa)" }; if ($s.fase -in 'pronta', 'errore') { break } }
+          $s | ConvertTo-Json
+          if ($s.fase -ne 'pronta') { Get-Content "$env:USERPROFILE\Spillo AI Live\ai\ai.log" -Tail 40; throw 'AI non pronta' }
+          $c = @{ messages = @(@{ role = 'user'; content = 'Rispondi in italiano con una frase: come si diventa famosi?' }); max_tokens = 40; chat_template_kwargs = @{ enable_thinking = $false } } | ConvertTo-Json -Depth 5
+          $r = Invoke-RestMethod "$u/ai/chat" -Method Post -Headers $o -Body ([Text.Encoding]::UTF8.GetBytes($c)); "risposta: $($r.choices[0].message.content)"
+          $t = Measure-Command { $v = Invoke-WebRequest "$u/ai/voce" -Method Post -Headers $o -Body ([Text.Encoding]::UTF8.GetBytes('Le ferie? Perché no, è più comodo così.')) -UseBasicParsing }
+          "voce: $($v.RawContentLength) byte in $([int]$t.TotalMilliseconds) ms"; if ($v.RawContentLength -lt 50000) { throw 'voce muta' }
+      - name: Chiudendo il programma si spegne tutto
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.ProcessName -like 'Spillo AI Live*' } | Stop-Process -Force; Start-Sleep 3
+          $r = @(Get-Process llama-server, voce -ErrorAction SilentlyContinue); "rimasti: $($r.Count)"; if ($r.Count) { throw 'processi rimasti' }

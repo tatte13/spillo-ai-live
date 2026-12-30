@@ -123,6 +123,11 @@ func main() {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(attuale())
 	})
+	ai := &Ai{Fase: "spenta", dir: filepath.Join(dir, "ai"), base: func() string { return indirizzo(attuale()) }}
+	ai.rotte(m)
+	if _, e := os.Stat(ai.accesa()); e == nil {
+		go ai.avvia()
+	}
 	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != porta {
 			http.Error(w, "no", http.StatusForbidden)
@@ -130,6 +135,9 @@ func main() {
 		}
 		m.ServeHTTP(w, r)
 	}))
+	if p, e := os.Executable(); e == nil {
+		os.Remove(p + ".vecchio")
+	}
 	go tieniSveglio()
 	go func() {
 		for {
@@ -138,10 +146,14 @@ func main() {
 				if e := controlla(a, versione(b), file); e != nil {
 					fmt.Println("aggiornamento:", e)
 				}
+				if e := rinnova(a); e != nil {
+					fmt.Println("programma:", e)
+				}
 			}
 			time.Sleep(ogni)
 		}
 	}()
+	defer spegni()
 	c, err := apri(dir)
 	if err != nil {
 		avviso(err.Error())

@@ -1,0 +1,30 @@
+[
+ {
+  "nome": "voce",
+  "url": "https://raw.githubusercontent.com/tatte13/spillo-ai-live/main/voce-win.zip",
+  "sha256": "c15c90b08c2a851a9ce335525a79f30983203e691a2b79763ef87ec5c2cb2112",
+  "tipo": "zip",
+  "mb": 9
+ },
+ {
+  "nome": "parlata",
+  "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
+  "sha256": "986f8279096a8feeba7debbb229c9d878cb52caed46ad53279b2a0557bf121d7",
+  "tipo": "tar.bz2",
+  "mb": 126
+ },
+ {
+  "nome": "motore",
+  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13833/llama-b13833-bin-win-vulkan-x64.zip",
+  "sha256": "221487da2935036c39490834dce89d7c0382c9289fd61bfd08d33a2dc9a90b44",
+  "tipo": "zip",
+  "mb": 30
+ },
+ {
+  "nome": "cervello",
+  "url": "docker:ai/gemma4@sha256:df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
+  "sha256": "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
+  "tipo": "file",
+  "mb": 4020
+ }
+]

@@ -62,3 +62,45 @@ func controlla(base, ora, file string) error {
 	}
 	return os.Rename(file+".tmp", file)
 }
+
+// costruzione sale quando cambia il programma stesso; programma.txt contiene "numero sha256" dell'ultimo.
+const costruzione = 3
+
+// rinnova sostituisce il file del programma con quello nuovo: si usa dalla prossima apertura.
+func rinnova(base string) error {
+	t, err := scarica(base+"programma.txt?t="+fmt.Sprint(time.Now().Unix()), 200)
+	if err != nil {
+		return err
+	}
+	f := strings.Fields(string(t))
+	n := 0
+	if len(f) == 2 {
+		fmt.Sscan(f[0], &n)
+	}
+	io, err := os.Executable()
+	if err != nil || n <= costruzione || n <= rinnovato {
+		return err
+	}
+	b, err := scarica(base+"Spillo-AI-Live.exe?v="+f[0], 200<<20)
+	if err != nil {
+		return err
+	}
+	if s := sha256.Sum256(b); hex.EncodeToString(s[:]) != f[1] {
+		return fmt.Errorf("programma incompleto")
+	}
+	if err := os.WriteFile(io+".nuovo", b, 0o755); err != nil {
+		return err
+	}
+	os.Remove(io + ".vecchio")
+	if err := os.Rename(io, io+".vecchio"); err != nil {
+		return err
+	}
+	if err := os.Rename(io+".nuovo", io); err != nil {
+		os.Rename(io+".vecchio", io)
+		return err
+	}
+	rinnovato = n
+	return nil
+}
+
+var rinnovato = 0
