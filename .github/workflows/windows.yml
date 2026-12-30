@@ -33,3 +33,16 @@ jobs:
           $t = @(Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object MainWindowTitle).MainWindowTitle
           "titolo: $t"
           if ("$t" -notlike '*Spillo AI Live*') { throw 'la pagina non si è aperta' }
+      - name: Icona della finestra nella barra delle applicazioni
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+          $h = (Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -like '*Spillo*' | Select-Object -First 1).MainWindowHandle
+          foreach ($k in 1, 0) {
+            $i = [W.U]::SendMessage($h, 0x7F, [IntPtr]$k, [IntPtr]::Zero)
+            if ($i -eq [IntPtr]::Zero) { "icona$k nessuna"; continue }
+            $m = New-Object System.IO.MemoryStream
+            [System.Drawing.Icon]::FromHandle($i).ToBitmap().Save($m, [System.Drawing.Imaging.ImageFormat]::Png)
+            "icona$k " + [Convert]::ToBase64String($m.ToArray())
+          }
