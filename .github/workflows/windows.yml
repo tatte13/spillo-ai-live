@@ -57,12 +57,14 @@ jobs:
         shell: pwsh
         run: |
           $u = 'http://127.0.0.1:47811'; $o = @{ Origin = $u }
+          # qui non c'è la scheda video: senza la finestra 3D il processore basta all'AI
+          Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
           Invoke-WebRequest "$u/ai/avvia" -Method Post -Headers $o -UseBasicParsing | Out-Null
-          for ($i = 0; $i -lt 200; $i++) { Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; if ($i % 6 -eq 0) { "$($s.fase) $($s.perc) $($s.cosa)" }; if ($s.fase -in 'pronta', 'errore') { break } }
+          for ($i = 0; $i -lt 200; $i++) { Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; Invoke-RestMethod "$u/versione" | Out-Null; if ($i % 6 -eq 0) { "$($s.fase) $($s.perc) $($s.cosa)" }; if ($s.fase -in 'pronta', 'errore') { break } }
           $s | ConvertTo-Json
           if ($s.fase -ne 'pronta') { Get-Content "$env:USERPROFILE\Spillo AI Live\ai\ai.log" -Tail 40; throw 'AI non pronta' }
           $c = @{ messages = @(@{ role = 'user'; content = 'Rispondi in italiano con una frase: come si diventa famosi?' }); max_tokens = 40; chat_template_kwargs = @{ enable_thinking = $false } } | ConvertTo-Json -Depth 5
-          $r = Invoke-RestMethod "$u/ai/chat" -Method Post -Headers $o -Body ([Text.Encoding]::UTF8.GetBytes($c)); "risposta: $($r.choices[0].message.content)"
+          Invoke-RestMethod "$u/versione" | Out-Null; $r = Invoke-RestMethod "$u/ai/chat" -Method Post -Headers $o -Body ([Text.Encoding]::UTF8.GetBytes($c)); "risposta: $($r.choices[0].message.content)"
           $t = Measure-Command { $v = Invoke-WebRequest "$u/ai/voce" -Method Post -Headers $o -Body ([Text.Encoding]::UTF8.GetBytes('Le ferie? Perché no, è più comodo così.')) -UseBasicParsing }
           "voce: $($v.RawContentLength) byte in $([int]$t.TotalMilliseconds) ms"; if ($v.RawContentLength -lt 50000) { throw 'voce muta' }
       - name: Chiudendo il programma si spegne tutto

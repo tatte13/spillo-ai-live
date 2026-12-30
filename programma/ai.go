@@ -279,7 +279,7 @@ func apriTar(f, d string) error {
 		if e != nil {
 			return e
 		}
-		if h.Typeflag != tar.TypeReg {
+		if h.Typeflag != tar.TypeReg || strings.Contains(h.Name, "/dict/") || strings.Contains(h.Name, "zh") { // il cinese non serve
 			continue
 		}
 		p, e := dentro(d, h.Name)
@@ -430,7 +430,7 @@ func (a *Ai) accendiTesta(exe, modello string) error {
 	}
 	fine := make(chan struct{})
 	go func() { c.Wait(); w.Close(); close(fine); a.caduta("l'AI si è fermata") }()
-	for i := 0; i < 360; i++ {
+	for i := 0; i < 720; i++ {
 		select {
 		case <-fine:
 			return fmt.Errorf("l'AI si è chiusa mentre partiva (memoria insufficiente?)")
