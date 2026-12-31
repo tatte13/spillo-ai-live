@@ -39,6 +39,8 @@ type Ai struct {
 	Errore string `json:"errore"`
 	Scheda string `json:"scheda"`
 	Mb     int    `json:"mb"`
+	Testa  bool   `json:"testa"` // true: scrive anche le risposte. false: c'è solo la voce, leggera, per i nomi
+	testa  *exec.Cmd
 	dir    string
 	base   func() string
 	chiave string
@@ -311,8 +313,12 @@ func eseguibile(n string) string {
 }
 
 // avvia scarica quello che manca e accende scrittura e voce
-func (a *Ai) avvia() {
+func (a *Ai) avvia(tutto bool) {
 	a.mu.Lock()
+	if a.Fase == "pronta" && a.Testa == tutto {
+		a.mu.Unlock()
+		return
+	}
 	if a.gira {
 		a.mu.Unlock()
 		return
@@ -320,13 +326,13 @@ func (a *Ai) avvia() {
 	a.gira = true
 	a.Fase, a.Perc, a.Errore, a.Cosa = "scarico", 0, "", "controllo"
 	a.mu.Unlock()
-	if e := a.accendi(); e != nil {
+	if e := a.accendi(tutto); e != nil {
 		a.metti(func() { a.Fase, a.Errore = "errore", e.Error() })
 	}
 	a.metti(func() { a.gira = false })
 }
 
-func (a *Ai) accendi() error {
+func (a *Ai) accendi(tutto bool) error {
 	if e := os.MkdirAll(a.dir, 0o755); e != nil {
 		return e
 	}
@@ -334,7 +340,14 @@ func (a *Ai) accendi() error {
 	if e != nil {
 		return e
 	}
-	os.WriteFile(a.accesa(), nil, 0o644)
+	modo := "voce"
+	if tutto {
+		modo = "tutto"
+	} else {
+		l = l[:2] // voce e parlata: in componenti.json sono i primi due
+		a.spegniTesta()
+	}
+	os.WriteFile(a.accesa(), []byte(modo), 0o644)
 	var tot, fatti int64
 	for _, p := range l {
 		tot += int64(p.Mb) << 20
@@ -355,14 +368,33 @@ func (a *Ai) accendi() error {
 		}
 	}
 	a.metti(func() { a.Fase, a.Perc, a.Cosa = "avvio", 100, "accendo l'AI" })
-	if e = a.accendiVoce(trova(d["voce"], eseguibile("voce")), filepath.Dir(trova(d["parlata"], "model.int8.onnx"))); e != nil {
+	a.voceMu.Lock()
+	parla := a.in != nil
+	a.voceMu.Unlock()
+	if parla {
+	} else if e = a.accendiVoce(trova(d["voce"], eseguibile("voce")), filepath.Dir(trova(d["parlata"], "model.int8.onnx"))); e != nil {
 		return e
+	}
+	if !tutto {
+		a.metti(func() { a.Fase, a.Cosa = "pronta", "" })
+		return nil
 	}
 	if e = a.accendiTesta(trova(d["motore"], eseguibile("llama-server")), filepath.Join(d["cervello"], "modello.gguf")); e != nil {
 		return e
 	}
-	a.metti(func() { a.Fase, a.Cosa = "pronta", "" })
+	a.metti(func() { a.Fase, a.Cosa, a.Testa = "pronta", "", true })
 	return nil
+}
+
+// spegniTesta chiude il modello che scrive e libera scheda video e memoria
+func (a *Ai) spegniTesta() {
+	a.mu.Lock()
+	c := a.testa
+	a.testa, a.Testa, a.Scheda = nil, false, ""
+	a.mu.Unlock()
+	if c != nil {
+		c.Process.Kill()
+	}
 }
 
 func (a *Ai) accendiVoce(exe, dir string) error {
@@ -428,8 +460,19 @@ func (a *Ai) accendiTesta(exe, modello string) error {
 	if e := figlio(c); e != nil {
 		return fmt.Errorf("l'AI non parte: %v", e)
 	}
+	a.metti(func() { a.testa = c })
 	fine := make(chan struct{})
-	go func() { c.Wait(); w.Close(); close(fine); a.caduta("l'AI si è fermata") }()
+	go func() {
+		c.Wait()
+		w.Close()
+		close(fine)
+		a.mu.Lock()
+		mia := a.testa == c
+		a.mu.Unlock()
+		if mia { // chiusa da sola, non da noi
+			a.caduta("l'AI si è fermata")
+		}
+	}()
 	for i := 0; i < 720; i++ {
 		select {
 		case <-fine:
@@ -467,7 +510,7 @@ func (a *Ai) rotte(m *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(a.stato())
 	})
-	m.HandleFunc("/ai/avvia", mia(func(w http.ResponseWriter, r *http.Request) { go a.avvia() }))
+	m.HandleFunc("/ai/avvia", mia(func(w http.ResponseWriter, r *http.Request) { go a.avvia(r.URL.Query().Get("solo") != "voce") }))
 	m.HandleFunc("/ai/chat", mia(func(w http.ResponseWriter, r *http.Request) {
 		q, _ := http.NewRequestWithContext(r.Context(), "POST", "http://"+portaAi+"/v1/chat/completions", io.LimitReader(r.Body, 1<<20))
 		q.Header.Set("Content-Type", "application/json")

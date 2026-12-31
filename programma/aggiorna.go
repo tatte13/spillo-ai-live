@@ -64,7 +64,7 @@ func controlla(base, ora, file string) error {
 }
 
 // costruzione sale quando cambia il programma stesso; programma.txt contiene "numero sha256" dell'ultimo.
-const costruzione = 4
+const costruzione = 5
 
 // rinnova sostituisce il file del programma con quello nuovo: si usa dalla prossima apertura.
 func rinnova(base string) error {

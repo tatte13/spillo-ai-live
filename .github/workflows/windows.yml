@@ -59,8 +59,11 @@ jobs:
           $u = 'http://127.0.0.1:47811'; $o = @{ Origin = $u }
           # qui non c'è la scheda video: senza la finestra 3D il processore basta all'AI
           Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force
+          # di partenza c'è solo la voce, leggera; il modello che scrive si accende a parte
+          for ($i = 0; $i -lt 60; $i++) { Invoke-WebRequest "$u/ai/avvia?solo=voce" -Method Post -Headers $o -UseBasicParsing | Out-Null; Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; Invoke-RestMethod "$u/versione" | Out-Null; if ($s.fase -in 'pronta', 'errore') { break } }
+          "solo voce: $($s.fase) testa=$($s.testa)"; if ($s.fase -ne 'pronta' -or $s.testa -or (Get-Process llama-server -ErrorAction SilentlyContinue)) { throw 'la voce da sola non va' }
           Invoke-WebRequest "$u/ai/avvia" -Method Post -Headers $o -UseBasicParsing | Out-Null
-          for ($i = 0; $i -lt 200; $i++) { Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; Invoke-RestMethod "$u/versione" | Out-Null; if ($i % 6 -eq 0) { "$($s.fase) $($s.perc) $($s.cosa)" }; if ($s.fase -in 'pronta', 'errore') { break } }
+          for ($i = 0; $i -lt 200; $i++) { Start-Sleep 5; $s = Invoke-RestMethod "$u/ai/stato"; Invoke-RestMethod "$u/versione" | Out-Null; if ($i % 6 -eq 0) { "$($s.fase) $($s.perc) $($s.cosa)" }; if ($s.fase -eq 'errore' -or ($s.fase -eq 'pronta' -and $s.testa)) { break } }
           $s | ConvertTo-Json
           if ($s.fase -ne 'pronta') { Get-Content "$env:USERPROFILE\Spillo AI Live\ai\ai.log" -Tail 40; throw 'AI non pronta' }
           $c = @{ messages = @(@{ role = 'user'; content = 'Rispondi in italiano con una frase: come si diventa famosi?' }); max_tokens = 40; chat_template_kwargs = @{ enable_thinking = $false } } | ConvertTo-Json -Depth 5

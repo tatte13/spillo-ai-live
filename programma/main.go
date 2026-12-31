@@ -125,8 +125,8 @@ func main() {
 	})
 	ai := &Ai{Fase: "spenta", dir: filepath.Join(dir, "ai"), base: func() string { return indirizzo(attuale()) }}
 	ai.rotte(m)
-	if _, e := os.Stat(ai.accesa()); e == nil {
-		go ai.avvia()
+	if b, e := os.ReadFile(ai.accesa()); e == nil { // il modello che scrive riparte solo se è stato scelto
+		go ai.avvia(string(b) == "tutto")
 	}
 	go http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != porta {
