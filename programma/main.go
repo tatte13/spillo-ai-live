@@ -125,6 +125,7 @@ func main() {
 	})
 	ai := &Ai{Fase: "spenta", dir: filepath.Join(dir, "ai"), base: func() string { return indirizzo(attuale()) }}
 	ai.rotte(m)
+	(&Diretta{}).rotte(m)
 	if b, e := os.ReadFile(ai.accesa()); e == nil { // il modello che scrive riparte solo se è stato scelto
 		go ai.avvia(string(b) == "tutto")
 	}
